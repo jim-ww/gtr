@@ -5,7 +5,9 @@ import (
 	"flag"
 	"fmt"
 	"log"
+	"maps"
 	"os"
+	"slices"
 	"strings"
 )
 
@@ -37,8 +39,8 @@ func main() {
 	log.SetPrefix("gtr: ")
 
 	if *codes {
-		for lang, code := range langCode {
-			fmt.Println(lang+":", code)
+		for _, lang := range slices.Sorted(maps.Keys(langCode)) {
+			fmt.Println(lang+":", langCode[lang])
 		}
 		os.Exit(0)
 	}
