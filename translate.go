@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"time"
 )
 
 const textURLFmt = "https://%s/translate_a/single?client=dict-chrome-ex&dt=t&dt=bd&dt=md&dt=ex&sl=%s&tl=%s&q=%s"
@@ -31,6 +32,9 @@ var DefaultHosts = map[string]string{
 	BackendHTML: "translate-pa.googleapis.com",
 }
 
+// DefaultTimeout is the request timeout used when none is given.
+const DefaultTimeout = 15 * time.Second
+
 // DefaultUserAgent is the User-Agent header used when none is given.
 const DefaultUserAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
 
@@ -45,6 +49,7 @@ type Options struct {
 	Host      string
 	ProxyURL  string
 	UserAgent string
+	Timeout   time.Duration
 }
 
 func Translate(srcLangCode, dstLangCode, message string, opts Options) (*Translation, error) {
@@ -58,15 +63,17 @@ func Translate(srcLangCode, dstLangCode, message string, opts Options) (*Transla
 		opts.UserAgent = DefaultUserAgent
 	}
 
-	client := http.DefaultClient
+	if opts.Timeout == 0 {
+		opts.Timeout = DefaultTimeout
+	}
+
+	client := &http.Client{Timeout: opts.Timeout}
 	if opts.ProxyURL != "" {
 		proxy, err := url.Parse(opts.ProxyURL)
 		if err != nil {
 			return nil, fmt.Errorf("invalid proxy url: %w", err)
 		}
-		client = &http.Client{
-			Transport: &http.Transport{Proxy: http.ProxyURL(proxy)},
-		}
+		client.Transport = &http.Transport{Proxy: http.ProxyURL(proxy)}
 	}
 
 	switch opts.Backend {

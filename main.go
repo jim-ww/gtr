@@ -33,6 +33,7 @@ func main() {
 	backend := flag.String("backend", BackendDict, "translation backend: 'dict' (translation, parts of speech, definitions) or 'html' (Chrome page translation API, translation only)")
 	host := flag.String("host", "", "Google Translate API host to use (default depends on backend: translate.google.com for dict, translate-pa.googleapis.com for html)")
 	userAgent := flag.String("user-agent", DefaultUserAgent, "User-Agent header to send with the request")
+	timeout := flag.Duration("timeout", DefaultTimeout, "request timeout")
 	flag.Parse()
 
 	log.SetFlags(0)
@@ -63,6 +64,7 @@ func main() {
 		Host:      *host,
 		ProxyURL:  *proxy,
 		UserAgent: *userAgent,
+		Timeout:   *timeout,
 	})
 	if err != nil {
 		log.Fatal("translate error: ", err)
