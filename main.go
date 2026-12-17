@@ -65,12 +65,12 @@ func main() {
 		UserAgent: *userAgent,
 	})
 	if err != nil {
-		log.Fatal("translate error:", err)
+		log.Fatal("translate error: ", err)
 	}
 
 	if *toJSON {
 		if err := json.NewEncoder(os.Stdout).Encode(tr); err != nil {
-			log.Fatal("json encode error:", err)
+			log.Fatal("json encode error: ", err)
 		}
 		os.Exit(0)
 	}
