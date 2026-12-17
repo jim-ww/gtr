@@ -6,6 +6,7 @@ Go Translate — a minimal CLI for Google Translate.
 
 ```sh
 gtr [flags] <text to translate>
+<text> | gtr [flags]
 ```
 
 Simplest form — auto-detect source language, translate to English:
@@ -37,6 +38,9 @@ $ gtr -t ja cat
 
 $ gtr -f ja -t es 猫
 gato
+
+$ echo 猫 | gtr
+cat
 ```
 
 ### Flags

@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"flag"
 	"fmt"
+	"io"
 	"log"
 	"maps"
 	"os"
@@ -16,10 +17,12 @@ func main() {
 		fmt.Fprintln(os.Stderr, "gtr - translate text from the command line using Google Translate")
 		fmt.Fprintln(os.Stderr, "\nUsage:")
 		fmt.Fprintln(os.Stderr, "  gtr [flags] <text to translate>")
+		fmt.Fprintln(os.Stderr, "  <text> | gtr [flags]")
 		fmt.Fprintln(os.Stderr, "\nExamples:")
 		fmt.Fprintln(os.Stderr, "  gtr 猫")
 		fmt.Fprintln(os.Stderr, "  gtr -t ja cat")
 		fmt.Fprintln(os.Stderr, "  gtr -f ja -t en 猫")
+		fmt.Fprintln(os.Stderr, "  echo 猫 | gtr")
 		fmt.Fprintln(os.Stderr, "  gtr -codes")
 		fmt.Fprintln(os.Stderr, "\nFlags:")
 		flag.PrintDefaults()
@@ -46,7 +49,17 @@ func main() {
 		os.Exit(0)
 	}
 
-	message := strings.TrimSpace(strings.Join(flag.Args(), " "))
+	message := strings.Join(flag.Args(), " ")
+	if message == "" {
+		if stat, err := os.Stdin.Stat(); err == nil && stat.Mode()&os.ModeCharDevice == 0 {
+			b, err := io.ReadAll(os.Stdin)
+			if err != nil {
+				log.Fatal("read stdin: ", err)
+			}
+			message = string(b)
+		}
+	}
+	message = strings.TrimSpace(message)
 	if message == "" {
 		log.Fatal("'<text to translate>' cannot be empty")
 	}
