@@ -5,9 +5,7 @@ import (
 	"flag"
 	"fmt"
 	"log"
-	"maps"
 	"os"
-	"slices"
 	"strings"
 )
 
@@ -45,22 +43,17 @@ func main() {
 		os.Exit(0)
 	}
 
-	*from = strings.TrimSpace(strings.ToLower(*from))
-	*to = strings.TrimSpace(strings.ToLower(*to))
 	message := strings.TrimSpace(strings.Join(flag.Args(), " "))
+	if message == "" {
+		log.Fatal("'<text to translate>' cannot be empty")
+	}
 
-	langCodes := slices.Collect(maps.Values(langCode))
-	isValidCode := func(code string) bool { return slices.Contains(langCodes, code) }
-
-	for k, v := range map[string]string{"from": *from, "to": *to, "<text to translate>": message} {
-		if v == "" {
-			log.Fatalf("'%s' cannot be empty\n", k)
-		}
-		if k == "from" || k == "to" {
-			if !isValidCode(v) {
-				log.Fatalf("invalid '%s' lang code. See '-codes'\n", k)
-			}
-		}
+	var ok bool
+	if *from, ok = normalizeCode(*from); !ok {
+		log.Fatal("invalid 'from' lang code. See '-codes'")
+	}
+	if *to, ok = normalizeCode(*to); !ok {
+		log.Fatal("invalid 'to' lang code. See '-codes'")
 	}
 
 	tr, err := Translate(*from, *to, message, Options{

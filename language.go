@@ -1,5 +1,7 @@
 package main
 
+import "strings"
+
 // https://cloud.google.com/translate/docs/languages
 var langCode = map[string]string{
 	"Afrikaans":                     "af",
@@ -137,4 +139,15 @@ var langCode = map[string]string{
 	"Yiddish":                       "yi",
 	"Yoruba":                        "yo",
 	"Zulu":                          "zu",
+}
+
+// normalizeCode returns the canonical form of a language code, matched case-insensitively.
+func normalizeCode(code string) (string, bool) {
+	code = strings.TrimSpace(code)
+	for _, c := range langCode {
+		if strings.EqualFold(c, code) {
+			return c, true
+		}
+	}
+	return "", false
 }
