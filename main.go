@@ -33,7 +33,7 @@ func main() {
 	codes := flag.Bool("codes", false, "print all available language codes and exit")
 	toJSON := flag.Bool("json", false, "enable json output")
 	proxy := flag.String("proxy", "", "proxy URL to use for the request (e.g. http://host:port), defaults to HTTP_PROXY/HTTPS_PROXY env vars")
-	backend := flag.String("backend", BackendDict, "translation backend: 'dict' (translation, parts of speech, definitions) or 'html' (Chrome page translation API, translation only)")
+	backend := flag.String("backend", BackendDict, "translation backend: 'dict' (translation, parts of speech, definitions) or 'html' (Chrome page translation API, translation only). If unset, falls back to 'html' when 'dict' is blocked (403/429)")
 	host := flag.String("host", "", "Google Translate API host to use (default depends on backend: translate.google.com for dict, translate-pa.googleapis.com for html)")
 	userAgent := flag.String("user-agent", DefaultUserAgent, "User-Agent header to send with the request")
 	timeout := flag.Duration("timeout", DefaultTimeout, "request timeout")
@@ -72,13 +72,19 @@ func main() {
 		log.Fatal("invalid 'to' lang code. See '-codes'")
 	}
 
-	tr, err := Translate(*from, *to, message, Options{
+	opts := Options{
 		Backend:   *backend,
 		Host:      *host,
 		ProxyURL:  *proxy,
 		UserAgent: *userAgent,
 		Timeout:   *timeout,
-	})
+	}
+	tr, err := Translate(*from, *to, message, opts)
+	if err != nil && IsBlocked(err) && !isFlagSet("backend") && !isFlagSet("host") {
+		log.Printf("%s backend: %v, falling back to %s backend", BackendDict, err, BackendHTML)
+		opts.Backend = BackendHTML
+		tr, err = Translate(*from, *to, message, opts)
+	}
 	if err != nil {
 		log.Fatal("translate error: ", err)
 	}
@@ -99,4 +105,14 @@ func main() {
 		fmt.Println()
 		fmt.Print(tr.Def)
 	}
+}
+
+func isFlagSet(name string) bool {
+	set := false
+	flag.Visit(func(f *flag.Flag) {
+		if f.Name == name {
+			set = true
+		}
+	})
+	return set
 }

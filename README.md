@@ -51,7 +51,7 @@ cat
 | `-t`     | `en`    | target language code                            |
 | `-json`  | `false` | print output as JSON                            |
 | `-codes` | `false` | print all available language codes and exit     |
-| `-backend` | `dict` | translation backend: `dict` (translation, parts of speech, definitions) or `html` (Chrome page translation API, translation only) |
+| `-backend` | `dict` | translation backend: `dict` (translation, parts of speech, definitions) or `html` (Chrome page translation API, translation only). If unset, gtr falls back to `html` when `dict` is blocked (403/429) |
 | `-host` |         | API host (defaults to `translate.google.com` for `dict`, `translate-pa.googleapis.com` for `html`) |
 | `-timeout` | `15s` | request timeout |
 | `-proxy` |         | proxy URL to use for the request, e.g. `http://host:port` (defaults to `HTTP_PROXY`/`HTTPS_PROXY` env vars) |

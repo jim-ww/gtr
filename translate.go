@@ -87,6 +87,20 @@ func Translate(srcLangCode, dstLangCode, message string, opts Options) (*Transla
 	}
 }
 
+// StatusError is returned when the API responds with a non-200 status.
+type StatusError struct {
+	Code   int
+	Status string
+}
+
+func (e *StatusError) Error() string { return "unexpected status: " + e.Status }
+
+// IsBlocked reports whether err means the API refused the request (403 or 429).
+func IsBlocked(err error) bool {
+	var se *StatusError
+	return errors.As(err, &se) && (se.Code == http.StatusForbidden || se.Code == http.StatusTooManyRequests)
+}
+
 func do(client *http.Client, req *http.Request, userAgent string) ([]byte, error) {
 	req.Header.Set("User-Agent", userAgent)
 
@@ -97,7 +111,7 @@ func do(client *http.Client, req *http.Request, userAgent string) ([]byte, error
 	defer res.Body.Close() //nolint:errcheck
 
 	if res.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("unexpected status: %s", res.Status)
+		return nil, &StatusError{Code: res.StatusCode, Status: res.Status}
 	}
 
 	return io.ReadAll(res.Body)
