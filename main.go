@@ -30,7 +30,8 @@ func main() {
 	codes := flag.Bool("codes", false, "print all available language codes and exit")
 	toJSON := flag.Bool("json", false, "enable json output")
 	proxy := flag.String("proxy", "", "proxy URL to use for the request (e.g. http://host:port), defaults to HTTP_PROXY/HTTPS_PROXY env vars")
-	host := flag.String("host", DefaultHost, "Google Translate API host to use (e.g. translate.googleapis.com)")
+	backend := flag.String("backend", BackendDict, "translation backend: 'dict' (translation, parts of speech, definitions) or 'html' (Chrome page translation API, translation only)")
+	host := flag.String("host", "", "Google Translate API host to use (default depends on backend: translate.google.com for dict, translate-pa.googleapis.com for html)")
 	userAgent := flag.String("user-agent", DefaultUserAgent, "User-Agent header to send with the request")
 	flag.Parse()
 
@@ -62,7 +63,12 @@ func main() {
 		}
 	}
 
-	tr, err := Translate(*from, *to, message, *proxy, *host, *userAgent)
+	tr, err := Translate(*from, *to, message, Options{
+		Backend:   *backend,
+		Host:      *host,
+		ProxyURL:  *proxy,
+		UserAgent: *userAgent,
+	})
 	if err != nil {
 		log.Fatal("translate error:", err)
 	}

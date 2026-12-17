@@ -1,18 +1,35 @@
 package main
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"html"
 	"io"
 	"net/http"
 	"net/url"
+	"strings"
 )
 
 const textURLFmt = "https://%s/translate_a/single?client=dict-chrome-ex&dt=t&dt=bd&dt=md&dt=ex&sl=%s&tl=%s&q=%s"
 
-// DefaultHost is the Google Translate host used when none is given.
-const DefaultHost = "translate.google.com"
+const htmlURLFmt = "https://%s/v1/translateHtml"
+
+// htmlAPIKey is the public API key Chrome uses for its built-in page translation.
+const htmlAPIKey = "AIzaSyATBXajvzQLTDHEQbcpq0Ihe0vWDHmO520"
+
+// Backends.
+const (
+	BackendDict = "dict" // translate_a/single: translation, parts of speech, definitions
+	BackendHTML = "html" // translateHtml (Chrome page translation): translation only
+)
+
+// DefaultHosts maps each backend to the host used when none is given.
+var DefaultHosts = map[string]string{
+	BackendDict: "translate.google.com",
+	BackendHTML: "translate-pa.googleapis.com",
+}
 
 // DefaultUserAgent is the User-Agent header used when none is given.
 const DefaultUserAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
@@ -23,20 +40,27 @@ type Translation struct {
 	Def  string `json:"def,omitempty"` // definitions
 }
 
-func Translate(srcLangCode, dstLangCode, message, proxyURL, host, userAgent string) (*Translation, error) {
-	translation := new(Translation)
+type Options struct {
+	Backend   string
+	Host      string
+	ProxyURL  string
+	UserAgent string
+}
 
-	if host == "" {
-		host = DefaultHost
+func Translate(srcLangCode, dstLangCode, message string, opts Options) (*Translation, error) {
+	if opts.Backend == "" {
+		opts.Backend = BackendDict
 	}
-	if userAgent == "" {
-		userAgent = DefaultUserAgent
+	if opts.Host == "" {
+		opts.Host = DefaultHosts[opts.Backend]
 	}
-	urlStr := fmt.Sprintf(textURLFmt, host, srcLangCode, dstLangCode, url.QueryEscape(message))
+	if opts.UserAgent == "" {
+		opts.UserAgent = DefaultUserAgent
+	}
 
 	client := http.DefaultClient
-	if proxyURL != "" {
-		proxy, err := url.Parse(proxyURL)
+	if opts.ProxyURL != "" {
+		proxy, err := url.Parse(opts.ProxyURL)
 		if err != nil {
 			return nil, fmt.Errorf("invalid proxy url: %w", err)
 		}
@@ -45,10 +69,17 @@ func Translate(srcLangCode, dstLangCode, message, proxyURL, host, userAgent stri
 		}
 	}
 
-	req, err := http.NewRequest(http.MethodGet, urlStr, nil)
-	if err != nil {
-		return nil, err
+	switch opts.Backend {
+	case BackendDict:
+		return translateDict(client, srcLangCode, dstLangCode, message, opts)
+	case BackendHTML:
+		return translateHTML(client, srcLangCode, dstLangCode, message, opts)
+	default:
+		return nil, fmt.Errorf("unknown backend: %q", opts.Backend)
 	}
+}
+
+func do(client *http.Client, req *http.Request, userAgent string) ([]byte, error) {
 	req.Header.Set("User-Agent", userAgent)
 
 	res, err := client.Do(req)
@@ -61,7 +92,57 @@ func Translate(srcLangCode, dstLangCode, message, proxyURL, host, userAgent stri
 		return nil, fmt.Errorf("unexpected status: %s", res.Status)
 	}
 
-	body, err := io.ReadAll(res.Body)
+	return io.ReadAll(res.Body)
+}
+
+func translateHTML(client *http.Client, srcLangCode, dstLangCode, message string, opts Options) (*Translation, error) {
+	// translateHtml collapses newlines, so send each line separately
+	lines := strings.Split(message, "\n")
+	for i, line := range lines {
+		lines[i] = html.EscapeString(line)
+	}
+	payload, err := json.Marshal([]any{[]any{lines, srcLangCode, dstLangCode}, "wt_lib"})
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, fmt.Sprintf(htmlURLFmt, opts.Host), bytes.NewReader(payload))
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("Content-Type", "application/json+protobuf")
+	req.Header.Set("X-Goog-API-Key", htmlAPIKey)
+
+	body, err := do(client, req, opts.UserAgent)
+	if err != nil {
+		return nil, err
+	}
+
+	// response: [["translated line", ...],["detected lang", ...]]
+	var data [][]string
+	if err = json.Unmarshal(body, &data); err != nil {
+		return nil, err
+	}
+	if len(data) == 0 || len(data[0]) == 0 {
+		return nil, errors.New("translation not found")
+	}
+	for i, line := range data[0] {
+		data[0][i] = html.UnescapeString(line)
+	}
+
+	return &Translation{Text: strings.Join(data[0], "\n")}, nil
+}
+
+func translateDict(client *http.Client, srcLangCode, dstLangCode, message string, opts Options) (*Translation, error) {
+	translation := new(Translation)
+
+	urlStr := fmt.Sprintf(textURLFmt, opts.Host, srcLangCode, dstLangCode, url.QueryEscape(message))
+	req, err := http.NewRequest(http.MethodGet, urlStr, nil)
+	if err != nil {
+		return nil, err
+	}
+
+	body, err := do(client, req, opts.UserAgent)
 	if err != nil {
 		return nil, err
 	}

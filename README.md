@@ -47,6 +47,8 @@ gato
 | `-t`     | `en`    | target language code                            |
 | `-json`  | `false` | print output as JSON                            |
 | `-codes` | `false` | print all available language codes and exit     |
+| `-backend` | `dict` | translation backend: `dict` (translation, parts of speech, definitions) or `html` (Chrome page translation API, translation only) |
+| `-host` |         | API host (defaults to `translate.google.com` for `dict`, `translate-pa.googleapis.com` for `html`) |
 | `-proxy` |         | proxy URL to use for the request, e.g. `http://host:port` (defaults to `HTTP_PROXY`/`HTTPS_PROXY` env vars) |
 
 ## Install
