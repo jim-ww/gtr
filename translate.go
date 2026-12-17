@@ -117,10 +117,14 @@ func translateHTML(client *http.Client, srcLangCode, dstLangCode, message string
 	if err != nil {
 		return nil, err
 	}
+	return parseHTML(body)
+}
 
+// parseHTML parses a translateHtml response.
+func parseHTML(body []byte) (*Translation, error) {
 	// response: [["translated line", ...],["detected lang", ...]]
 	var data [][]string
-	if err = json.Unmarshal(body, &data); err != nil {
+	if err := json.Unmarshal(body, &data); err != nil {
 		return nil, err
 	}
 	if len(data) == 0 || len(data[0]) == 0 {
@@ -134,8 +138,6 @@ func translateHTML(client *http.Client, srcLangCode, dstLangCode, message string
 }
 
 func translateDict(client *http.Client, srcLangCode, dstLangCode, message string, opts Options) (*Translation, error) {
-	translation := new(Translation)
-
 	urlStr := fmt.Sprintf(textURLFmt, opts.Host, srcLangCode, dstLangCode, url.QueryEscape(message))
 	req, err := http.NewRequest(http.MethodGet, urlStr, nil)
 	if err != nil {
@@ -147,59 +149,64 @@ func translateDict(client *http.Client, srcLangCode, dstLangCode, message string
 		return nil, err
 	}
 
-	var data []any
-	if err = json.Unmarshal(body, &data); err != nil {
+	return parseDict(body)
+}
+
+// at returns v[i] if v is a JSON array long enough, nil otherwise.
+func at(v any, i int) any {
+	a, ok := v.([]any)
+	if !ok || i < 0 || i >= len(a) {
+		return nil
+	}
+	return a[i]
+}
+
+func list(v any) []any {
+	a, _ := v.([]any)
+	return a
+}
+
+func str(v any) string {
+	s, _ := v.(string)
+	return s
+}
+
+// parseDict parses a translate_a/single response.
+func parseDict(body []byte) (*Translation, error) {
+	var data any
+	if err := json.Unmarshal(body, &data); err != nil {
 		return nil, err
 	}
 
-	if len(data) <= 0 {
+	translation := new(Translation)
+
+	// translated text = data[0][*][0]
+	for _, line := range list(at(data, 0)) {
+		translation.Text += str(at(line, 0))
+	}
+	if translation.Text == "" {
 		return nil, errors.New("translation not found")
 	}
 
-	// translated text = data[0]
-	for _, line := range data[0].([]any) {
-		translatedLine := line.([]any)[0]
-		translation.Text += translatedLine.(string)
-	}
-
-	// part of speech = data[1]
-	if len(data) > 1 && data[1] != nil {
-		for _, partOfSpeeches := range data[1].([]any) {
-			partOfSpeeches := partOfSpeeches.([]any)
-			pos := partOfSpeeches[0]
-			translation.POS += fmt.Sprintf("[%v]\n", pos)
-			for _, words := range partOfSpeeches[2].([]any) {
-				words := words.([]any)
-				dstWord := words[0]
-				translation.POS += fmt.Sprintf("\t%v:", dstWord)
-				firstWord := true
-				for _, word := range words[1].([]any) {
-					if firstWord {
-						translation.POS += fmt.Sprintf(" %v", word)
-						firstWord = false
-					} else {
-						translation.POS += fmt.Sprintf(", %v", word)
-					}
-				}
-				translation.POS += "\n"
+	// part of speech = data[1]: [pos, _, [[word, [translations...]], ...]]
+	for _, entry := range list(at(data, 1)) {
+		translation.POS += fmt.Sprintf("[%s]\n", str(at(entry, 0)))
+		for _, words := range list(at(entry, 2)) {
+			var backs []string
+			for _, w := range list(at(words, 1)) {
+				backs = append(backs, str(w))
 			}
+			translation.POS += fmt.Sprintf("\t%s: %s\n", str(at(words, 0)), strings.Join(backs, ", "))
 		}
 	}
 
-	// definitions = data[12]
-	if len(data) >= 13 && data[12] != nil {
-		for _, definitions := range data[12].([]any) {
-			definitions := definitions.([]any)
-			pos := definitions[0]
-			translation.Def += fmt.Sprintf("[%v]\n", pos)
-			for _, sentences := range definitions[1].([]any) {
-				sentences := sentences.([]any)
-				def := sentences[0]
-				translation.Def += fmt.Sprintf("\t- %v\n", def)
-				if len(sentences) >= 3 && sentences[2] != nil {
-					example := sentences[2]
-					translation.Def += fmt.Sprintf("\t\t\"%v\"\n", example)
-				}
+	// definitions = data[12]: [pos, [[definition, _, example], ...]]
+	for _, entry := range list(at(data, 12)) {
+		translation.Def += fmt.Sprintf("[%s]\n", str(at(entry, 0)))
+		for _, sentence := range list(at(entry, 1)) {
+			translation.Def += fmt.Sprintf("\t- %s\n", str(at(sentence, 0)))
+			if example := str(at(sentence, 2)); example != "" {
+				translation.Def += fmt.Sprintf("\t\t\"%s\"\n", example)
 			}
 		}
 	}
