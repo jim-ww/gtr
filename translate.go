@@ -9,7 +9,7 @@ import (
 	"net/url"
 )
 
-const textURLFmt = "https://%s/translate_a/single?client=gtx&dt=t&dt=bd&dt=md&dt=ex&sl=%s&tl=%s&q=%s"
+const textURLFmt = "https://%s/translate_a/single?client=dict-chrome-ex&dt=t&dt=bd&dt=md&dt=ex&sl=%s&tl=%s&q=%s"
 
 // DefaultHost is the Google Translate host used when none is given.
 const DefaultHost = "translate.google.com"
