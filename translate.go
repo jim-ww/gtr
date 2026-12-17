@@ -39,9 +39,10 @@ const DefaultTimeout = 15 * time.Second
 const DefaultUserAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
 
 type Translation struct {
-	Text string `json:"text"`          // translated text
-	POS  string `json:"pos,omitempty"` // part of speech breakdown
-	Def  string `json:"def,omitempty"` // definitions
+	Text string `json:"text"`           // translated text
+	Lang string `json:"lang,omitempty"` // detected source language
+	POS  string `json:"pos,omitempty"`  // part of speech breakdown
+	Def  string `json:"def,omitempty"`  // definitions
 }
 
 type Options struct {
@@ -141,7 +142,11 @@ func parseHTML(body []byte) (*Translation, error) {
 		data[0][i] = html.UnescapeString(line)
 	}
 
-	return &Translation{Text: strings.Join(data[0], "\n")}, nil
+	translation := &Translation{Text: strings.Join(data[0], "\n")}
+	if len(data) > 1 && len(data[1]) > 0 {
+		translation.Lang = data[1][0]
+	}
+	return translation, nil
 }
 
 func translateDict(client *http.Client, srcLangCode, dstLangCode, message string, opts Options) (*Translation, error) {
@@ -194,6 +199,9 @@ func parseDict(body []byte) (*Translation, error) {
 	if translation.Text == "" {
 		return nil, errors.New("translation not found")
 	}
+
+	// detected source language = data[2]
+	translation.Lang = str(at(data, 2))
 
 	// part of speech = data[1]: [pos, _, [[word, [translations...]], ...]]
 	for _, entry := range list(at(data, 1)) {
